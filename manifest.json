@@ -1,0 +1,25 @@
+{
+  "name": "PHONE TELEMETRY",
+  "short_name": "PHONE TELEMETRY",
+  "description": "F1 steering-wheel style phone telemetry dashboard. Shows device specs, battery and more. No data leaves your device.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#07090B",
+  "theme_color": "#07090B",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

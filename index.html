@@ -1,0 +1,941 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>PHONE TELEMETRY</title>
+<script id="hatch-space-target">
+  (() => {
+    const params = new URLSearchParams(location.hash.slice(1));
+    const root = document.documentElement;
+    const target = params.get("hatch_target");
+    if (target === "tv" || target === "charm" || target === "display_glasses") root.dataset.hatchTarget = target;
+    const widget = params.get("hatch_view") === "widget";
+    root.dataset.hatchView = widget ? "widget" : "app";
+    if (widget) {
+      root.dataset.hatchWidget = params.get("hatch_widget") || "default";
+      root.dataset.hatchInstance = params.get("hatch_instance") || "";
+      const sizes = ["small", "medium", "large", "watch", "watch_round"];
+      root.dataset.hatchSize = sizes.includes(params.get("hatch_size")) ? params.get("hatch_size") : "small";
+      const style = document.createElement("style");
+      style.textContent = 'html[data-hatch-view="widget"], html[data-hatch-view="widget"] body { background: transparent; }';
+      document.head.prepend(style);
+    }
+  })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box}
+  :root{
+    --bg:#07090b; --panel:#0d1117; --panel2:#11161f; --line:#232c3a; --line2:#2e3a4d;
+    --ink:#e8f2f8; --dim:#8fa3b5; --faint:#5b6d7f;
+    --cyan:#00e5ff; --green:#2bff88; --amber:#ffb300; --red:#ff2e3e; --blue:#3d7bff; --violet:#b26bff;
+    --mono:"Share Tech Mono",ui-monospace,monospace;
+    --disp:"Orbitron","Rajdhani",sans-serif;
+    --body:"Rajdhani","Noto Sans JP",system-ui,sans-serif;
+  }
+  html{background:var(--bg)}
+  body{
+    margin:0; color:var(--ink); font-family:var(--body);
+    background:
+      radial-gradient(1100px 500px at 50% -10%, rgba(0,229,255,.10), transparent 60%),
+      repeating-linear-gradient(45deg, rgba(255,255,255,.022) 0 2px, transparent 2px 4px),
+      repeating-linear-gradient(-45deg, rgba(255,255,255,.022) 0 2px, transparent 2px 4px),
+      var(--bg);
+    padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+    min-height:100dvh;
+  }
+  button{min-height:44px;font-family:inherit;cursor:pointer}
+  .wrap{max-width:1080px;margin:0 auto;padding:18px 14px 40px}
+
+  /* ---------- steering wheel frame ---------- */
+  .wheel{
+    position:relative;border-radius:28px;padding:14px;
+    background:linear-gradient(180deg,#1a2029,#0b0e13 55%,#141a23);
+    border:1px solid #333f52;
+    box-shadow:0 24px 60px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.12), inset 0 -14px 30px rgba(0,0,0,.55);
+  }
+  .wheel::before,.wheel::after{
+    content:"";position:absolute;top:50%;width:14px;height:46%;transform:translateY(-50%);
+    border-radius:8px;background:repeating-linear-gradient(180deg,#05070a 0 7px,#1c232f 7px 9px);
+    border:1px solid #2b3648;
+  }
+  .wheel::before{left:5px}.wheel::after{right:5px}
+  .inner{padding:2px 16px}
+  @media(max-width:560px){.inner{padding:0 8px}.wheel{padding:12px 8px;border-radius:22px}}
+
+  /* LED rev strip */
+  .leds{display:flex;justify-content:center;gap:clamp(4px,1.4vw,10px);padding:6px 0 14px}
+  .led{width:clamp(13px,3.4vw,22px);height:clamp(13px,3.4vw,22px);border-radius:50%;
+    background:#161d28;border:2px solid #2a3547;transition:background .06s,box-shadow .06s}
+  .led.on-g{background:var(--green);box-shadow:0 0 14px var(--green),0 0 4px var(--green);border-color:var(--green)}
+  .led.on-r{background:var(--red);box-shadow:0 0 14px var(--red),0 0 4px var(--red);border-color:var(--red)}
+  .led.on-b{background:var(--blue);box-shadow:0 0 16px var(--blue),0 0 5px var(--blue);border-color:var(--blue)}
+  .leds.flash .led{background:var(--blue);box-shadow:0 0 18px var(--blue);border-color:var(--blue)}
+
+  /* LCD */
+  .lcd{
+    position:relative;border-radius:14px;overflow:hidden;
+    background:linear-gradient(180deg,#0a1420,#060b12 70%);
+    border:1px solid #1e3a4d;
+    box-shadow:inset 0 0 0 3px #04070b, inset 0 0 46px rgba(0,229,255,.07);
+    padding:16px clamp(12px,3vw,26px) 18px;
+  }
+  .lcd::after{content:"";position:absolute;inset:0;pointer-events:none;
+    background:repeating-linear-gradient(180deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px)}
+  .lcd-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;
+    border-bottom:1px solid rgba(0,229,255,.22);padding-bottom:10px}
+  .dev-label{font-family:var(--mono);font-size:11px;letter-spacing:.28em;color:var(--cyan)}
+  .dev-name{font-family:var(--disp);font-weight:900;font-size:clamp(22px,5.4vw,40px);line-height:1.12;
+    letter-spacing:.02em;text-shadow:0 0 18px rgba(0,229,255,.35);word-break:break-word}
+  .dev-sub{color:var(--dim);font-size:15px;font-weight:600;letter-spacing:.04em}
+  .clock{text-align:right}
+  .clock .t{font-family:var(--mono);font-size:clamp(20px,4.6vw,30px);color:var(--ink)}
+  .clock .d{font-family:var(--mono);font-size:12px;color:var(--dim);letter-spacing:.12em}
+  .live-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);
+    box-shadow:0 0 8px var(--green);margin-right:6px;animation:pulse 1.6s infinite}
+  @keyframes pulse{50%{opacity:.35}}
+
+  /* central readout */
+  .readout{display:grid;grid-template-columns:1fr auto 1fr;gap:clamp(8px,3vw,28px);align-items:center;padding:14px 0 6px}
+  .side{display:grid;gap:14px}
+  .side.right{text-align:right}
+  .metric .k{font-family:var(--mono);font-size:11px;letter-spacing:.22em;color:var(--dim)}
+  .metric .v{font-family:var(--disp);font-weight:700;font-size:clamp(24px,5.6vw,40px);line-height:1.05}
+  .metric .v small{font-size:.45em;color:var(--dim);font-weight:500}
+  .metric .u{font-size:13px;color:var(--faint);font-weight:600}
+  .v.cpu{color:var(--amber);text-shadow:0 0 16px rgba(255,179,0,.35)}
+  .v.temp{color:#ff7a3c;text-shadow:0 0 16px rgba(255,122,60,.35)}
+  .v.net{color:var(--cyan);text-shadow:0 0 16px rgba(0,229,255,.35)}
+  .v.fps{color:var(--green);text-shadow:0 0 16px rgba(43,255,136,.3)}
+  .center{text-align:center;min-width:clamp(128px,30vw,220px)}
+  .center .k{font-family:var(--mono);font-size:11px;letter-spacing:.3em;color:var(--dim)}
+  .gear{font-family:var(--disp);font-weight:900;font-size:clamp(64px,17vw,132px);line-height:.98;
+    color:#fff;text-shadow:0 0 26px rgba(0,229,255,.55),0 0 4px rgba(0,229,255,.8)}
+  .gear small{font-size:.32em;color:var(--cyan)}
+  .center .u{font-size:14px;color:var(--dim);font-weight:600}
+
+  .badge{display:inline-block;font-family:var(--mono);font-size:10px;letter-spacing:.14em;
+    padding:1px 7px;border-radius:99px;vertical-align:2px;margin-left:6px;white-space:nowrap}
+  .badge.real{color:var(--cyan);border:1px solid rgba(0,229,255,.55);background:rgba(0,229,255,.08)}
+  .badge.sim,.badge.est{color:var(--amber);border:1px dashed rgba(255,179,0,.7);background:rgba(255,179,0,.08)}
+  .badge.na{color:var(--faint);border:1px solid var(--line2)}
+
+  /* bars */
+  .bars{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(10px,3vw,26px);padding-top:12px}
+  @media(max-width:640px){.bars{grid-template-columns:1fr}}
+  .bar .lab{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;
+    letter-spacing:.18em;color:var(--dim);margin-bottom:5px}
+  .bar .lab b{color:var(--ink);font-weight:400}
+  .track{height:12px;border-radius:3px;background:#0a1018;border:1px solid var(--line);overflow:hidden;
+    background-image:repeating-linear-gradient(90deg,transparent 0 9px,rgba(0,0,0,.55) 9px 11px)}
+  .fill{height:100%;width:0%;transition:width .18s linear;
+    background-image:repeating-linear-gradient(90deg,transparent 0 9px,rgba(0,0,0,.55) 9px 11px)}
+  .fill.cpu{background-color:var(--amber)} .fill.temp{background-color:#ff7a3c}
+  .fill.batt{background-color:var(--green)} .fill.batt.low{background-color:var(--red)}
+  .fill.batt.na{background-color:#2a3547}
+
+  /* top specs strip (CPU / RAM / STORAGE) */
+  .top-specs{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(8px,3vw,26px);
+    border-top:1px solid rgba(0,229,255,.22);margin-top:14px;padding-top:12px}
+  .tspec{min-width:0}
+  .tspec.center{text-align:center}
+  .tspec.right{text-align:right}
+  .tspec .k{font-family:var(--mono);font-size:11px;letter-spacing:.2em;color:var(--dim)}
+  .tspec .v{font-family:var(--disp);font-weight:700;font-size:clamp(15px,3.9vw,27px);line-height:1.18;
+    margin-top:3px;word-break:break-word}
+  .tspec .v.cpu-name{color:var(--violet);text-shadow:0 0 16px rgba(178,107,255,.35)}
+  .tspec .v.ram{color:var(--blue);text-shadow:0 0 16px rgba(61,123,255,.4)}
+  .tspec .v.storage{color:var(--green);text-shadow:0 0 16px rgba(43,255,136,.3)}
+  .tspec .v.na{color:var(--faint);text-shadow:none}
+  .tspec .u{font-size:12.5px;color:var(--faint);font-weight:600;line-height:1.45;margin-top:2px}
+  @media(max-width:640px){.tspec .k{font-size:10px;letter-spacing:.12em}.tspec .u{font-size:11.5px}}
+
+  /* rotary dials + buttons row */
+  .controls{display:flex;flex-wrap:wrap;gap:12px;align-items:stretch;justify-content:center;padding:16px 4px 4px}
+  .dial{display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--faint);
+    font-family:var(--mono);font-size:10px;letter-spacing:.2em}
+  .dial .knob{width:52px;height:52px;border-radius:50%;position:relative;
+    background:radial-gradient(circle at 35% 30%,#39465c,#121922 70%);border:2px solid #3a475e;
+    box-shadow:0 4px 10px rgba(0,0,0,.6)}
+  .dial .knob::after{content:"";position:absolute;left:50%;top:4px;width:4px;height:14px;border-radius:2px;
+    background:var(--cyan);transform:translateX(-50%);box-shadow:0 0 6px var(--cyan)}
+  .dial:nth-child(2) .knob{transform:rotate(70deg)} .dial:nth-child(2) .knob::after{background:var(--amber);box-shadow:0 0 6px var(--amber)}
+  .dial:nth-child(3) .knob{transform:rotate(-50deg)} .dial:nth-child(3) .knob::after{background:var(--violet);box-shadow:0 0 6px var(--violet)}
+  .dial:nth-child(4) .knob{transform:rotate(140deg)} .dial:nth-child(4) .knob::after{background:var(--red);box-shadow:0 0 6px var(--red)}
+  @media(max-width:640px){.dial{display:none}}
+  .btn{
+    border-radius:10px;border:1px solid var(--line2);background:linear-gradient(180deg,#1b2432,#101722);
+    color:var(--ink);font-weight:700;font-size:15px;letter-spacing:.06em;padding:10px 18px;
+    box-shadow:0 4px 0 #05070a, inset 0 1px 0 rgba(255,255,255,.1);touch-action:none;user-select:none;-webkit-user-select:none;
+  }
+  .btn:active{transform:translateY(2px);box-shadow:0 2px 0 #05070a}
+  .btn.throttle{border-color:rgba(255,46,62,.65);color:#ffd7da;background:linear-gradient(180deg,#3a1218,#1d0a0e)}
+  .btn.throttle.held{background:linear-gradient(180deg,#8f1622,#4d0d14);color:#fff;box-shadow:0 2px 0 #05070a,0 0 22px rgba(255,46,62,.55)}
+  .btn small{display:block;font-family:var(--mono);font-weight:400;font-size:10px;letter-spacing:.18em;color:var(--dim)}
+  .btn.throttle small{color:#ff9aa3}
+
+  /* spec grid */
+  h2{font-family:var(--disp);font-size:17px;letter-spacing:.22em;margin:30px 2px 4px;color:var(--ink)}
+  h2 span{color:var(--cyan)}
+  .sub{color:var(--dim);font-size:14px;margin:0 2px 14px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+  @media(max-width:560px){.grid{grid-template-columns:1fr 1fr}}
+  @media(max-width:380px){.grid{grid-template-columns:1fr}}
+  .tile{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);
+    border-radius:12px;padding:13px 15px;min-height:88px}
+  .tile .k{font-family:var(--mono);font-size:10.5px;letter-spacing:.2em;color:var(--faint);display:flex;justify-content:space-between;align-items:center;gap:6px}
+  .tile .k .badge{margin:0}
+  .tile .v{font-size:19px;font-weight:700;line-height:1.3;margin-top:6px;word-break:break-word}
+  .tile .v.mono{font-family:var(--mono);font-weight:400;font-size:16px}
+  .tile .note{color:var(--faint);font-size:12.5px;margin-top:3px;line-height:1.45}
+  .tile.na .v{color:var(--faint)}
+
+  .legend{display:flex;flex-wrap:wrap;gap:8px 20px;margin:18px 2px 0;color:var(--dim);font-size:13.5px}
+  .note-box{margin-top:14px;border:1px solid var(--line);border-radius:12px;padding:14px 16px;
+    background:rgba(255,179,0,.04);color:#c8d4df;font-size:14px;line-height:1.75}
+  .note-box b{color:var(--amber)}
+  footer{color:var(--faint);font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-align:center;margin-top:26px}
+  .toast{position:fixed;left:50%;bottom:calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    transform:translate(-50%,16px);background:#101b28;border:1px solid rgba(0,229,255,.5);color:var(--ink);
+    padding:11px 20px;border-radius:99px;font-weight:700;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:9}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  @media(max-width:640px){
+    .readout{grid-template-columns:1fr 1fr;gap:10px 18px}
+    .center{grid-column:1/-1;grid-row:1;min-width:0}
+    .side{grid-row:2}
+    .gear{font-size:clamp(72px,24vw,96px)}
+    .metric .v{font-size:30px}
+    .metric .u{font-size:12.5px}
+  }
+  .dial{min-width:56px}
+  @media (prefers-reduced-motion: reduce){.live-dot{animation:none}.fill{transition:none}}
+
+  /* widget */
+  #widget{display:none}
+  html[data-hatch-view="widget"] #app{display:none}
+  html[data-hatch-view="widget"] body{background:transparent}
+  html[data-hatch-view="widget"] #widget{display:flex;flex-direction:column;justify-content:center;
+    height:100dvh;padding:16px 24px;color:var(--ink);font-family:var(--body);
+    background:linear-gradient(180deg,#0a1420,#060b12);border-radius:20px}
+  #widget .wk{font-family:var(--mono);font-size:11px;letter-spacing:.24em;color:var(--cyan)}
+  #widget .wname{font-family:var(--disp);font-weight:900;font-size:22px;line-height:1.2;margin:4px 0}
+  #widget .wbatt{font-family:var(--disp);font-weight:900;font-size:44px;line-height:1.05}
+  #widget .wbatt small{font-size:18px;color:var(--cyan)}
+  #widget .wsub{color:var(--dim);font-size:13px;font-weight:600}
+  html[data-hatch-size="small"] #widget .wname,html[data-hatch-size="watch"] #widget .wname,
+  html[data-hatch-size="watch_round"] #widget .wname{font-size:16px}
+  html[data-hatch-size="small"] #widget .wbatt,html[data-hatch-size="watch"] #widget .wbatt,
+  html[data-hatch-size="watch_round"] #widget .wbatt{font-size:32px}
+  html[data-hatch-size="watch_round"] #widget{align-items:center;text-align:center;padding:28px}
+</style>
+
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#07090B">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PHONE TELEMETRY">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+</head>
+<body>
+
+<section id="widget" aria-label="ウィジェット">
+  <div class="wk">DEVICE</div>
+  <div class="wname" id="w-name">計測中…</div>
+  <div class="wbatt"><span id="w-batt">--</span><small>%</small></div>
+  <div class="wsub" id="w-sub">バッテリー残量</div>
+</section>
+
+<main id="app" class="wrap">
+  <div class="wheel">
+    <div class="inner">
+      <div class="leds" id="leds" aria-hidden="true"></div>
+
+      <section class="lcd" aria-label="メインディスプレイ">
+        <div class="lcd-top">
+          <div>
+            <div class="dev-label"><span class="live-dot"></span>DEVICE // スマホ情報</div>
+            <div class="dev-name" id="dev-name">計測中…</div>
+            <div class="dev-sub" id="dev-sub">ブラウザAPIから読み取っています</div>
+          </div>
+          <div class="clock">
+            <div class="t" id="clock">--:--:--</div>
+            <div class="d" id="date">----</div>
+          </div>
+        </div>
+
+        <div class="readout">
+          <div class="side">
+            <div class="metric">
+              <div class="k">CPU LOAD<span class="badge sim">SIM</span></div>
+              <div class="v cpu"><span id="cpu-v">--</span><small>%</small></div>
+              <div class="u">CPU使用率（推定）</div>
+            </div>
+            <div class="metric">
+              <div class="k">CPU TEMP<span class="badge sim">SIM</span></div>
+              <div class="v temp"><span id="temp-v">--</span><small>°C</small></div>
+              <div class="u">CPU温度（推定）</div>
+            </div>
+          </div>
+
+          <div class="center">
+            <div class="k">BATTERY<span class="badge real" id="batt-badge">実測</span></div>
+            <div class="gear"><span id="batt-v">--</span><small>%</small></div>
+            <div class="u" id="batt-state">バッテリー残量を確認中…</div>
+          </div>
+
+          <div class="side right">
+            <div class="metric">
+              <div class="k"><span class="badge real">実測</span>NETWORK</div>
+              <div class="v net" id="net-v">--</div>
+              <div class="u" id="net-u">通信タイプ</div>
+            </div>
+            <div class="metric">
+              <div class="k"><span class="badge real">実測</span>REFRESH</div>
+              <div class="v fps"><span id="fps-v">--</span><small>fps</small></div>
+              <div class="u">描画フレームレート</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bars">
+          <div class="bar">
+            <div class="lab"><span>CPU LOAD · SIM</span><b id="cpu-bar-v">--%</b></div>
+            <div class="track"><div class="fill cpu" id="cpu-bar"></div></div>
+          </div>
+          <div class="bar">
+            <div class="lab"><span>CPU TEMP · SIM</span><b id="temp-bar-v">--°C</b></div>
+            <div class="track"><div class="fill temp" id="temp-bar"></div></div>
+          </div>
+          <div class="bar">
+            <div class="lab"><span>BATTERY</span><b id="batt-bar-v">--%</b></div>
+            <div class="track"><div class="fill batt" id="batt-bar"></div></div>
+          </div>
+        </div>
+
+        <div class="top-specs" aria-label="主要スペック">
+          <div class="tspec">
+            <div class="k">CPU<span class="badge na" id="top-cpu-badge">計測中</span></div>
+            <div class="v cpu-name" id="top-cpu-v">計測中…</div>
+            <div class="u" id="top-cpu-u">CPU名を特定しています</div>
+          </div>
+          <div class="tspec center">
+            <div class="k">MEMORY<span class="badge na" id="top-ram-badge">計測中</span></div>
+            <div class="v ram" id="top-ram-v">計測中…</div>
+            <div class="u" id="top-ram-u">メモリ容量</div>
+          </div>
+          <div class="tspec right">
+            <div class="k"><span class="badge na" id="top-storage-badge">計測中</span>STORAGE</div>
+            <div class="v storage" id="top-storage-v">計測中…</div>
+            <div class="u" id="top-storage-u">ストレージ容量</div>
+          </div>
+        </div>
+      </section>
+
+      <div class="controls">
+        <div class="dial" aria-hidden="true"><div class="knob"></div>MODE</div>
+        <div class="dial" aria-hidden="true"><div class="knob"></div>MAP</div>
+        <button class="btn throttle" id="throttle" type="button">アクセル<small>HOLD TO REV · 長押し</small></button>
+        <button class="btn" id="remeasure" type="button">再計測<small>RE-MEASURE</small></button>
+        <button class="btn" id="copy" type="button">スペックをコピー<small>COPY SPECS</small></button>
+        <div class="dial" aria-hidden="true"><div class="knob"></div>DIFF</div>
+        <div class="dial" aria-hidden="true"><div class="knob"></div>ERS</div>
+      </div>
+    </div>
+  </div>
+
+  <h2>SPEC <span>//</span> スペック一覧</h2>
+  <p class="sub">このブラウザから実際に読み取れた値だけを「実測」と表示します。読み取れない項目は「取得不可」と明示します。</p>
+  <div class="grid" id="grid"></div>
+
+  <div class="legend">
+    <span><span class="badge real">実測</span> ブラウザAPIで取得した実データ</span>
+    <span><span class="badge est">推定</span> 機種名・画面解像度・GPU名からの推定</span>
+    <span><span class="badge sim">SIM</span> 推定シミュレーション（実測ではありません）</span>
+    <span><span class="badge na">取得不可</span> この環境では公開されていない情報</span>
+  </div>
+
+  <div class="note-box">
+    <b>CPU使用率とCPU温度について：</b>
+    通常のWebサイトからは、スマホのCPU使用率や温度センサーの値は取得できません（OSがブラウザに公開していないため）。
+    そのためこの2項目は、F1風の演出として<b>推定シミュレーション</b>で表示しています。「アクセル」ボタンを長押しすると回転数が上がるように値が跳ね上がりますが、実際の負荷とは関係ありません。
+    一方、機種名・OS・コア数・画面解像度・GPU・通信タイプ・描画fpsは実測値です。バッテリー残量はBattery APIに対応したブラウザ（主にAndroid系Chromeなど）でのみ実測でき、iPhoneのSafariなどでは「取得不可」になります。
+    上部のCPU名もブラウザAPIでは直接取得できないため、機種名（モデル番号）・iPhoneの画面解像度・GPU名から特定できた場合のみ「推定」と明示して表示しています。メモリとストレージも、実測できない環境では機種からの推定値で補い、その旨を表示します。
+  </div>
+
+  <footer>TELEMETRY DISPLAY · BROWSER API ONLY</footer>
+</main>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  var NA = "取得不可";
+  var specs = {};   // key -> {label, value, kind: real|sim|na, note, mono}
+
+  /* ---------- LED strip ---------- */
+  var ledBox = $("leds"), leds = [], NLED = 15;
+  for (var i=0;i<NLED;i++){ var d=document.createElement("div"); d.className="led"; ledBox.appendChild(d); leds.push(d); }
+  function setLeds(frac){
+    var lit = Math.round(frac * NLED);
+    ledBox.classList.toggle("flash", frac > 0.96);
+    leds.forEach(function(el, idx){
+      el.className = "led" + (idx < lit ? (idx < 5 ? " on-g" : idx < 10 ? " on-r" : " on-b") : "");
+    });
+  }
+
+  /* ---------- clock ---------- */
+  function tickClock(){
+    var now = new Date();
+    $("clock").textContent = now.toLocaleTimeString("ja-JP",{hour12:false});
+    $("date").textContent = now.toLocaleDateString("ja-JP",{year:"numeric",month:"2-digit",day:"2-digit",weekday:"short"});
+  }
+  tickClock(); setInterval(tickClock, 1000);
+
+  /* ---------- FPS (real, via rAF) ---------- */
+  var frames = 0, lastFpsT = performance.now();
+  function raf(t){
+    frames++;
+    if (t - lastFpsT >= 500){
+      var fps = Math.round(frames * 1000 / (t - lastFpsT));
+      $("fps-v").textContent = fps;
+      specs.fps = {label:"描画フレームレート", value: fps + " fps", kind:"real",
+        note:"requestAnimationFrameで実測。画面のリフレッシュレートの目安になります。"};
+      renderGrid();
+      frames = 0; lastFpsT = t;
+    }
+    requestAnimationFrame(raf);
+  }
+  requestAnimationFrame(raf);
+
+  /* ---------- CPU / temp simulation (clearly SIM) ---------- */
+  var throttle = 0, throttleHeld = false, simT = 0, temp = 36;
+  var btn = $("throttle");
+  function hold(on){
+    throttleHeld = on;
+    btn.classList.toggle("held", on);
+  }
+  btn.addEventListener("pointerdown", function(e){ e.preventDefault(); btn.setPointerCapture(e.pointerId); hold(true); });
+  ["pointerup","pointercancel","lostpointercapture"].forEach(function(ev){
+    btn.addEventListener(ev, function(){ hold(false); });
+  });
+  btn.addEventListener("keydown", function(e){ if(e.key===" "||e.key==="Enter") hold(true); });
+  btn.addEventListener("keyup", function(){ hold(false); });
+  btn.addEventListener("contextmenu", function(e){ e.preventDefault(); });
+
+  setInterval(function(){
+    simT += 0.12;
+    throttle += ((throttleHeld ? 1 : 0) - throttle) * (throttleHeld ? 0.16 : 0.07);
+    var base = 22 + 13*Math.sin(simT*0.7) + 8*Math.sin(simT*2.3+1.7) + (Math.random()*8-4);
+    var load = Math.max(3, Math.min(100, base + throttle*68 + (throttle>0.02 ? Math.random()*6 : 0)));
+    var targetTemp = 33 + load*0.32;
+    temp += (targetTemp - temp) * 0.045 + (Math.random()*0.3-0.15);
+    $("cpu-v").textContent = Math.round(load);
+    $("temp-v").textContent = temp.toFixed(1);
+    $("cpu-bar").style.width = load + "%";
+    $("cpu-bar-v").textContent = Math.round(load) + "%";
+    var tempFrac = Math.max(0, Math.min(100, (temp-25)/(75-25)*100));
+    $("temp-bar").style.width = tempFrac + "%";
+    $("temp-bar-v").textContent = temp.toFixed(1) + "°C";
+    setLeds(Math.max(load/100, throttle));
+  }, 120);
+
+  /* ---------- spec grid ---------- */
+  var ORDER = ["model","os","cpu","memory","screen","dpr","gpu","network","battery","storage","touch","lang","tz","ua"];
+  function badge(kind){
+    if (kind==="real") return '<span class="badge real">実測</span>';
+    if (kind==="sim")  return '<span class="badge sim">SIM</span>';
+    return '<span class="badge na">取得不可</span>';
+  }
+  function esc(s){ return String(s).replace(/[&<>"']/g, function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+  function renderGrid(){
+    var html = "";
+    ORDER.forEach(function(key){
+      var s = specs[key]; if(!s) return;
+      html += '<div class="tile' + (s.kind==="na" ? " na" : "") + '">' +
+        '<div class="k"><span>' + esc(s.label) + '</span>' + badge(s.kind) + '</div>' +
+        '<div class="v' + (s.mono ? " mono" : "") + '">' + esc(s.value) + '</div>' +
+        (s.note ? '<div class="note">' + esc(s.note) + '</div>' : '') + '</div>';
+    });
+    $("grid").innerHTML = html;
+  }
+  function setSpec(key, label, value, kind, note, mono){
+    specs[key] = {label:label, value:value, kind:kind, note:note||"", mono:!!mono};
+    renderGrid();
+  }
+
+  /* ---------- top specs: CPU name / RAM / storage identification ----------
+     CPU名はブラウザAPIで直接取得できないため、機種名→SoC対応表、
+     iPhoneの画面解像度、GPU名の逆引きで特定し、必ず「推定」と明示する。 */
+  var S = {model:"", arch:"", bitness:"", gpu:"", ramApi:null, quota:null, usage:null};
+
+  // [機種名パターン, SoC/CPU名, RAM, ストレージ]（RAM/ストレージは販売バリエーション）
+  var MODEL_DB = [
+    [/Pixel 10 Pro/, "Tensor G5", "16 GB", "128 GB〜1 TB"],
+    [/Pixel 10\b/, "Tensor G5", "12 GB", "128 / 256 GB"],
+    [/Pixel 9 Pro|Pixel 9 Fold/, "Tensor G4", "16 GB", "128 GB〜1 TB"],
+    [/Pixel 9a/, "Tensor G4", "8 GB", "128 / 256 GB"],
+    [/Pixel 9\b/, "Tensor G4", "12 GB", "128 / 256 GB"],
+    [/Pixel 8 Pro/, "Tensor G3", "12 GB", "128 GB〜1 TB"],
+    [/Pixel 8a/, "Tensor G3", "8 GB", "128 / 256 GB"],
+    [/Pixel 8\b/, "Tensor G3", "8 GB", "128 / 256 GB"],
+    [/Pixel Fold/, "Tensor G2", "12 GB", "256 / 512 GB"],
+    [/Pixel 7 Pro/, "Tensor G2", "12 GB", "128 / 256 GB"],
+    [/Pixel 7a/, "Tensor G2", "8 GB", "128 GB"],
+    [/Pixel 7\b/, "Tensor G2", "8 GB", "128 / 256 GB"],
+    [/Pixel 6 Pro/, "Tensor G1", "12 GB", "128 / 256 GB"],
+    [/Pixel 6a/, "Tensor G1", "6 GB", "128 GB"],
+    [/Pixel 6\b/, "Tensor G1", "8 GB", "128 / 256 GB"],
+    [/Pixel 5\b/, "Snapdragon 765G", "8 GB", "128 GB"],
+    [/Pixel 4a \(5G\)/, "Snapdragon 765G", "6 GB", "128 GB"],
+    [/Pixel 4a/, "Snapdragon 730G", "6 GB", "128 GB"],
+    [/Pixel 4/, "Snapdragon 855", "6 GB", "64 / 128 GB"],
+    [/Pixel 3a/, "Snapdragon 670", "4 GB", "64 / 128 GB"],
+    [/Pixel 3/, "Snapdragon 845", "4 GB", "64 / 128 GB"],
+    [/SM-S938|Galaxy S25 Ultra/, "Snapdragon 8 Elite", "12 / 16 GB", "256 GB〜1 TB"],
+    [/SM-S93[16]|Galaxy S25/, "Snapdragon 8 Elite", "12 GB", "128 / 256 GB"],
+    [/SM-S928|Galaxy S24 Ultra/, "Snapdragon 8 Gen 3", "12 GB", "256 GB〜1 TB"],
+    [/SM-S92[16]Q/, "Snapdragon 8 Gen 3", "8 / 12 GB", "128 / 256 GB"],
+    [/SM-S92[16]|Galaxy S24/, "Snapdragon 8 Gen 3 / Exynos 2400", "8 / 12 GB", "128 / 256 / 512 GB"],
+    [/SM-S918|Galaxy S23 Ultra/, "Snapdragon 8 Gen 2", "8 / 12 GB", "256 GB〜1 TB"],
+    [/SM-S91[16]|Galaxy S23/, "Snapdragon 8 Gen 2", "8 GB", "128 / 256 GB"],
+    [/SM-S908|Galaxy S22 Ultra/, "Snapdragon 8 Gen 1 / Exynos 2200", "8 / 12 GB", "128 GB〜1 TB"],
+    [/SM-S90[16]|Galaxy S22/, "Snapdragon 8 Gen 1 / Exynos 2200", "8 GB", "128 / 256 GB"],
+    [/SM-G99[18]|Galaxy S21/, "Exynos 2100 / Snapdragon 888", "8 / 12 / 16 GB", "128 / 256 / 512 GB"],
+    [/SM-F956|Galaxy Z Fold ?6/, "Snapdragon 8 Gen 3", "12 GB", "256 GB〜1 TB"],
+    [/SM-F741|Galaxy Z Flip ?6/, "Snapdragon 8 Gen 3", "12 GB", "256 / 512 GB"],
+    [/SM-F946|Galaxy Z Fold ?5/, "Snapdragon 8 Gen 2", "12 GB", "256 GB〜1 TB"],
+    [/SM-F731|Galaxy Z Flip ?5/, "Snapdragon 8 Gen 2", "8 GB", "256 / 512 GB"],
+    [/SM-F936|Galaxy Z Fold ?4/, "Snapdragon 8+ Gen 1", "12 GB", "256 GB〜1 TB"],
+    [/SM-F721|Galaxy Z Flip ?4/, "Snapdragon 8+ Gen 1", "8 GB", "128 / 256 GB"],
+    [/SM-A556|Galaxy A55/, "Exynos 1480", "8 / 12 GB", "128 / 256 GB"],
+    [/SM-A546|Galaxy A54/, "Exynos 1380", "6 / 8 GB", "128 / 256 GB"],
+    [/SM-A536|Galaxy A53/, "Exynos 1280", "6 / 8 GB", "128 / 256 GB"],
+    [/SM-A356|Galaxy A35/, "Exynos 1380", "6 / 8 GB", "128 / 256 GB"],
+    [/SM-A256|Galaxy A25/, "Exynos 1280 / Dimensity 6100+", "6 / 8 GB", "128 / 256 GB"],
+    [/SM-A155|Galaxy A15/, "Helio G99 / Dimensity 6100+", "4 / 6 / 8 GB", "128 / 256 GB"],
+    [/Xperia 1 VII|SO-51F/, "Snapdragon 8 Elite", "12 / 16 GB", "256 / 512 GB"],
+    [/Xperia 1 VI|SO-51E|XQ-EC54/, "Snapdragon 8 Gen 3", "12 GB", "256 / 512 GB"],
+    [/Xperia 1 V\b|SO-51D/, "Snapdragon 8 Gen 2", "12 / 16 GB", "256 / 512 GB"],
+    [/Xperia 1 IV|SO-51C/, "Snapdragon 8 Gen 1", "12 GB", "256 / 512 GB"],
+    [/Xperia 1 III|SO-51B/, "Snapdragon 888", "12 GB", "256 / 512 GB"],
+    [/Xperia 1 II|SO-51A/, "Snapdragon 865", "8 GB", "128 / 256 GB"],
+    [/Xperia 5 V\b/, "Snapdragon 8 Gen 2", "8 GB", "128 / 256 GB"],
+    [/Xperia 5 IV/, "Snapdragon 8 Gen 1", "8 GB", "128 / 256 GB"],
+    [/Xperia 5 III/, "Snapdragon 888", "8 GB", "128 / 256 GB"],
+    [/Xperia 5 II/, "Snapdragon 865", "8 GB", "128 GB"],
+    [/Xperia 10 VI|SO-52E/, "Snapdragon 6 Gen 1", "8 GB", "128 GB"],
+    [/Xperia 10 V\b|SO-52D/, "Snapdragon 695", "6 GB", "128 GB"],
+    [/Xperia 10 IV|SO-52C/, "Snapdragon 695", "6 GB", "128 GB"],
+    [/Xperia 10 III|SO-52B/, "Snapdragon 690", "6 GB", "128 GB"],
+    [/AQUOS R9/, "Snapdragon 7+ Gen 3", "12 GB", "256 GB"],
+    [/AQUOS R8 pro/, "Snapdragon 8 Gen 2", "12 GB", "256 GB"],
+    [/AQUOS R8\b/, "Snapdragon 8 Gen 2", "8 GB", "256 GB"],
+    [/AQUOS R7/, "Snapdragon 8 Gen 1", "12 GB", "256 GB"],
+    [/AQUOS R6/, "Snapdragon 888", "12 GB", "128 GB"],
+    [/AQUOS sense9/, "Dimensity 6300", "6 / 8 GB", "128 / 256 GB"],
+    [/AQUOS sense8/, "Snapdragon 6 Gen 1", "6 / 8 GB", "128 GB"],
+    [/AQUOS sense7/, "Snapdragon 695", "6 GB", "128 GB"],
+    [/AQUOS sense6/, "Snapdragon 690", "4 / 6 GB", "64 / 128 GB"],
+    [/AQUOS wish4|AQUOS wish3/, "Dimensity 700", "4 GB", "64 GB"],
+    [/AQUOS zero6/, "Snapdragon 750G", "8 GB", "128 GB"],
+    [/Xiaomi 15/, "Snapdragon 8 Elite", "12 / 16 GB", "256 GB〜1 TB"],
+    [/Xiaomi 14T/, "Dimensity 8300-Ultra", "12 GB", "256 / 512 GB"],
+    [/Xiaomi 14\b/, "Snapdragon 8 Gen 3", "12 / 16 GB", "256 / 512 GB"],
+    [/Xiaomi 13T/, "Dimensity 8200-Ultra", "8 / 12 GB", "256 GB"],
+    [/Xiaomi 13\b/, "Snapdragon 8 Gen 2", "8 / 12 GB", "128 / 256 GB"],
+    [/OPPO Reno11 A/, "Dimensity 7050", "8 GB", "128 GB"],
+    [/OPPO Reno9 A/, "Snapdragon 695", "8 GB", "128 GB"],
+    [/Nothing Phone \(2a\)/, "Dimensity 7200 Pro", "8 / 12 GB", "128 / 256 GB"],
+    [/Nothing Phone \(2\)/, "Snapdragon 8+ Gen 1", "8 / 12 GB", "128 / 256 / 512 GB"]
+  ];
+
+  // iPhone: "短辺x長辺@DPR" -> [CPU候補, RAM, ストレージ, 機種候補]
+  var IPHONE_DB = {
+    "440x956@3": ["Apple A18 Pro / A19 Pro", "8 / 12 GB", "256 GB〜1 TB", "iPhone 16 Pro Max / 17 Pro Max"],
+    "420x912@3": ["Apple A19 Pro", "12 GB", "256 GB〜1 TB", "iPhone Air"],
+    "402x874@3": ["Apple A18 Pro / A19 / A19 Pro", "8 / 12 GB", "128 GB〜1 TB", "iPhone 16 Pro / 17 / 17 Pro"],
+    "393x852@3": ["Apple A16 / A17 Pro / A18", "6 / 8 GB", "128 / 256 / 512 GB", "iPhone 14 Pro / 15 / 15 Pro / 16"],
+    "430x932@3": ["Apple A16 / A17 Pro / A18", "6 / 8 GB", "128 GB〜1 TB", "iPhone 14 Pro Max / 15 Plus / 15 Pro Max / 16 Plus"],
+    "390x844@3": ["Apple A14 / A15 / A18", "4 / 6 / 8 GB", "64 GB〜512 GB", "iPhone 12 / 12 Pro / 13 / 13 Pro / 14 / 16e"],
+    "428x926@3": ["Apple A14 / A15", "6 GB", "128 / 256 / 512 GB", "iPhone 12 Pro Max / 13 Pro Max / 14 Plus"],
+    "360x780@3": ["Apple A14 / A15", "4 GB", "64 / 128 / 256 / 512 GB", "iPhone 12 mini / 13 mini"],
+    "375x812@3": ["Apple A11 / A12 / A13", "3 / 4 GB", "64 / 128 / 256 / 512 GB", "iPhone X / XS / 11 Pro"],
+    "414x896@3": ["Apple A12 / A13", "4 GB", "64 / 128 / 256 / 512 GB", "iPhone XS Max / 11 Pro Max"],
+    "414x896@2": ["Apple A12 / A13", "3 GB", "64 / 128 / 256 GB", "iPhone XR / 11"],
+    "375x667@2": ["Apple A9〜A15", "2 / 3 / 4 GB", "16 GB〜256 GB", "iPhone 6s / 7 / 8 / SE（第2・3世代）"],
+    "414x736@3": ["Apple A9 / A10 / A11", "2 / 3 GB", "16 GB〜256 GB", "iPhone 6s Plus / 7 Plus / 8 Plus"],
+    "320x568@2": ["Apple A7 / A9", "1 / 2 GB", "16 / 32 / 64 / 128 GB", "iPhone 5s / SE（第1世代）"]
+  };
+
+  // GPU名 -> SoC逆引き
+  var GPU_DB = [
+    [/Adreno \(TM\) 840|Adreno 840/, "Snapdragon 8 Elite Gen 5"],
+    [/Adreno \(TM\) 830|Adreno 830/, "Snapdragon 8 Elite"],
+    [/Adreno \(TM\) 750|Adreno 750/, "Snapdragon 8 Gen 3"],
+    [/Adreno \(TM\) 740|Adreno 740/, "Snapdragon 8 Gen 2"],
+    [/Adreno \(TM\) 732|Adreno 732/, "Snapdragon 7+ Gen 3"],
+    [/Adreno \(TM\) 730|Adreno 730/, "Snapdragon 8 Gen 1"],
+    [/Adreno \(TM\) 725|Adreno 725/, "Snapdragon 7+ Gen 2"],
+    [/Adreno \(TM\) 720|Adreno 720/, "Snapdragon 7 Gen 3"],
+    [/Adreno \(TM\) 710|Adreno 710/, "Snapdragon 6 / 7s 系"],
+    [/Adreno \(TM\) 660|Adreno 660/, "Snapdragon 888"],
+    [/Adreno \(TM\) 650|Adreno 650/, "Snapdragon 865 / 870"],
+    [/Adreno \(TM\) 642|Adreno 642/, "Snapdragon 778G / 7 Gen 1 系"],
+    [/Adreno \(TM\) 619|Adreno 619/, "Snapdragon 695 / 750G 系"],
+    [/Immortalis-G925/, "Dimensity 9400"],
+    [/Immortalis-G720/, "Dimensity 9300"],
+    [/Immortalis-G715|Mali-G715/, "Dimensity 9200"],
+    [/Mali-G710/, "Dimensity 9000 系"],
+    [/Mali-G615/, "Dimensity 8300"],
+    [/Mali-G610/, "Dimensity 8100 / 8200 系"],
+    [/Mali-G77/, "Dimensity 1200 系"],
+    [/Xclipse 950/, "Exynos 2500"],
+    [/Xclipse 940/, "Exynos 2400"],
+    [/Xclipse 930/, "Exynos 2400e"],
+    [/Xclipse 920/, "Exynos 2200"]
+  ];
+
+  function inferSpecs(){
+    var model = S.model || "";
+    for (var i=0;i<MODEL_DB.length;i++){
+      if (MODEL_DB[i][0].test(model)){
+        return {soc:MODEL_DB[i][1], ram:MODEL_DB[i][2], storage:MODEL_DB[i][3],
+                source:"機種名「" + model + "」から推定"};
+      }
+    }
+    if (/iPhone/.test(model) || /iPhone/.test(navigator.userAgent || "")){
+      var w = Math.min(screen.width, screen.height), h = Math.max(screen.width, screen.height);
+      var dpr = Math.round(window.devicePixelRatio || 1);
+      var hit = IPHONE_DB[w + "x" + h + "@" + dpr];
+      if (hit) return {soc:hit[0], ram:hit[1], storage:hit[2],
+                       source:"画面解像度から推定（候補: " + hit[3] + "）"};
+    }
+    if (S.gpu){
+      for (var j=0;j<GPU_DB.length;j++){
+        if (GPU_DB[j][0].test(S.gpu)){
+          return {soc:GPU_DB[j][1], ram:"", storage:"",
+                  source:"GPU名「" + S.gpu + "」から逆引き推定"};
+        }
+      }
+    }
+    return {soc:"", ram:"", storage:"", source:""};
+  }
+
+  function setTop(prefix, value, kind, sub){
+    var v = $(prefix + "-v"), b = $(prefix + "-badge"), u = $(prefix + "-u");
+    v.textContent = value;
+    v.classList.toggle("na", kind === "na");
+    b.className = "badge " + (kind === "real" ? "real" : kind === "est" ? "est" : "na");
+    b.textContent = kind === "real" ? "実測" : kind === "est" ? "推定" : "取得不可";
+    u.textContent = sub;
+  }
+
+  function updateTopSpecs(){
+    var cores = navigator.hardwareConcurrency || 0;
+    var arch = S.arch ? (S.arch + (S.bitness ? S.bitness : "")) : "";
+    if (arch === "arm64") arch = "arm64";
+    if (arch === "x8664") arch = "x86_64";
+    var inf = inferSpecs();
+    var cpuMeta = [cores ? cores + "コア" : "", arch].filter(Boolean).join(" · ");
+
+    /* CPU名 */
+    if (inf.soc){
+      setTop("top-cpu", inf.soc, "est",
+        inf.source + (cpuMeta ? " · " + cpuMeta : ""));
+      setSpec("cpu", "CPU / SoC", inf.soc + (cores ? " · " + cores + "コア" : ""), "sim",
+        inf.source + "。CPU名はブラウザAPIでは直接取得できません。" +
+        (arch ? "アーキテクチャ: " + arch + "（実測）。" : ""));
+    } else if (cores || arch){
+      setTop("top-cpu", arch ? arch + (cores ? " · " + cores + "コア" : "") : cores + " コア",
+        "real", "CPU名は取得不可（アーキテクチャ・コア数のみ実測）");
+      setSpec("cpu", "CPU / SoC", (arch ? arch + " · " : "") + (cores ? cores + " コア" : NA),
+        "real", "チップ名（SoC）はこの環境では特定できませんでした。" +
+        (S.gpu ? "GPU: " + S.gpu : ""));
+    } else {
+      setTop("top-cpu", NA, "na", "CPU名・アーキテクチャとも取得不可");
+      setSpec("cpu", "CPU / SoC", NA, "na", "CPU情報はブラウザに公開されていません。");
+    }
+
+    /* メモリ */
+    if (S.ramApi){
+      var ramSub = "メモリ容量 · deviceMemory概算（上限8GBで丸め）";
+      if (inf.ram && parseFloat(inf.ram) > S.ramApi)
+        ramSub = "メモリ容量 · 機種からは " + inf.ram + " と推定（実測は上限8GBで丸め）";
+      setTop("top-ram", "約 " + S.ramApi + " GB", "real", ramSub);
+      setSpec("memory", "メモリ / RAM", "約 " + S.ramApi + " GB", "real",
+        "deviceMemoryによる概算値（上限8GBで丸められます）。" +
+        (inf.ram ? "機種からの推定: " + inf.ram + "。" : ""));
+    } else if (inf.ram){
+      setTop("top-ram", inf.ram, "est", "メモリ容量 · " + inf.source);
+      setSpec("memory", "メモリ / RAM", inf.ram, "sim",
+        inf.source + "。このブラウザはメモリ容量を公開していません。");
+    } else {
+      setTop("top-ram", NA, "na", "メモリ容量 · このブラウザでは取得不可");
+      setSpec("memory", "メモリ / RAM", NA, "na", "このブラウザはメモリ容量を公開していません。");
+    }
+
+    /* ストレージ */
+    var gb = function(n){ return (n/1073741824).toFixed(1); };
+    if (inf.storage){
+      setTop("top-storage", inf.storage, "est",
+        "端末容量 · " + inf.source +
+        (S.quota ? " · ブラウザ割当 約" + gb(S.quota) + " GB（実測）" : ""));
+      setSpec("storage", "ストレージ / STORAGE", inf.storage, "sim",
+        inf.source + "（販売バリエーション）。" +
+        (S.quota ? "ブラウザ割当上限は約" + gb(S.quota) + " GB、空き約" +
+          gb(S.quota - (S.usage||0)) + " GB（実測・端末全体の空きではありません）。" : ""));
+    } else if (S.quota){
+      setTop("top-storage", "空き 約" + gb(S.quota - (S.usage||0)) + " GB", "real",
+        "ブラウザ割当の空き（上限 約" + gb(S.quota) + " GB）· 端末容量は取得不可");
+      setSpec("storage", "ストレージ空き / STORAGE",
+        "約 " + gb(S.quota - (S.usage||0)) + " GB", "real",
+        "ブラウザがこのサイトに割り当て可能な容量の推定（端末全体の空き容量ではありません）。上限 約" + gb(S.quota) + " GB。");
+    } else {
+      setTop("top-storage", NA, "na", "ストレージ容量 · このブラウザでは取得不可");
+      setSpec("storage", "ストレージ / STORAGE", NA, "na",
+        "ストレージ容量はこのブラウザでは取得できません。");
+    }
+  }
+
+  /* ---------- device detection (real APIs) ---------- */
+  function parseUA(ua){
+    var m;
+    if (/iPhone/.test(ua)) return {model:"iPhone", os:"iOS" + ((m=ua.match(/OS ([\d_]+)/)) ? " " + m[1].replace(/_/g,".") : "")};
+    if (/iPad/.test(ua))   return {model:"iPad",   os:"iPadOS" + ((m=ua.match(/OS ([\d_]+)/)) ? " " + m[1].replace(/_/g,".") : "")};
+    if (/Android/.test(ua)){
+      var model = (m = ua.match(/Android [\d.]+;\s*([^;)]+)/)) ? m[1].replace(/\s+Build\/.*$/,"").trim() : "Android端末";
+      var ver = (m = ua.match(/Android ([\d.]+)/)) ? m[1] : "";
+      return {model:model, os:"Android" + (ver ? " " + ver : "")};
+    }
+    if (/Macintosh/.test(ua)) return {model:"Mac", os:"macOS"};
+    if (/Windows/.test(ua))   return {model:"Windows PC", os:"Windows"};
+    if (/Linux/.test(ua))     return {model:"Linux端末", os:"Linux"};
+    return {model:"", os:""};
+  }
+
+  function detect(){
+    var ua = navigator.userAgent || "";
+    var parsed = parseUA(ua);
+
+    function applyDevice(model, os, modelNote){
+      S.model = model || "";
+      var name = model || NA;
+      $("dev-name").textContent = name;
+      $("w-name").textContent = name;
+      $("dev-sub").textContent = os || "OS不明";
+      setSpec("model","機種名 / MODEL", name, model ? "real" : "na", modelNote);
+      setSpec("os","OS / OPERATING SYSTEM", os || NA, os ? "real" : "na",
+        os ? "" : "このブラウザはOS情報を公開していません。");
+      updateTopSpecs();
+    }
+
+    if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues){
+      navigator.userAgentData.getHighEntropyValues(
+          ["model","platform","platformVersion","architecture","bitness","fullVersionList"])
+        .then(function(v){
+          S.arch = v.architecture || "";
+          S.bitness = v.bitness || "";
+          var os = v.platform ? v.platform + (v.platformVersion ? " " + v.platformVersion : "") : parsed.os;
+          if (v.model){
+            applyDevice(v.model, os, "User-Agent Client Hintsから取得。");
+          } else {
+            applyDevice(parsed.model, os,
+              parsed.model ? "User-Agent文字列から判定（詳細な機種名は非公開の環境です）。" : "機種名はこのブラウザでは公開されていません。");
+          }
+        })
+        .catch(function(){ applyDevice(parsed.model, parsed.os, "User-Agent文字列から判定。"); });
+    } else {
+      applyDevice(parsed.model, parsed.os,
+        /iPhone|iPad/.test(ua)
+          ? "iOSは具体的な機種名（iPhone 16など）をブラウザに公開していません。"
+          : "User-Agent文字列から判定。");
+    }
+
+    /* CPU / memory / storage are rendered by updateTopSpecs() */
+    S.model = S.model || parsed.model || "";
+    S.ramApi = navigator.deviceMemory || null;
+
+    /* screen */
+    var sw = screen.width, sh = screen.height;
+    setSpec("screen","画面解像度 / DISPLAY", sw + " × " + sh + " px", "real",
+      "CSSピクセル換算。" + (screen.orientation && screen.orientation.type ? "向き: " + screen.orientation.type : ""));
+    var dpr = window.devicePixelRatio || 1;
+    setSpec("dpr","ピクセル比 / DPR", dpr.toFixed(2) + "x", "real",
+      "物理解像度は約 " + Math.round(sw*dpr) + " × " + Math.round(sh*dpr) + " px 相当。");
+
+    /* GPU */
+    try{
+      var canvas = document.createElement("canvas");
+      var gl = canvas.getContext("webgl") || canvas.getContext("experimental-webgl");
+      var renderer = "";
+      if (gl){
+        var ext = gl.getExtension("WEBGL_debug_renderer_info");
+        renderer = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+      }
+      S.gpu = renderer || "";
+      if (renderer) setSpec("gpu","GPU / RENDERER", renderer, "real", "WebGLのレンダラー名。", true);
+      else setSpec("gpu","GPU / RENDERER", NA, "na");
+    }catch(e){ setSpec("gpu","GPU / RENDERER", NA, "na"); }
+
+    /* touch */
+    setSpec("touch","タッチポイント / TOUCH",
+      (navigator.maxTouchPoints || 0) + " 点同時", "real");
+
+    /* language / timezone */
+    setSpec("lang","言語 / LANGUAGE", navigator.language || NA, navigator.language ? "real" : "na");
+    var tz = "";
+    try{ tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; }catch(e){}
+    setSpec("tz","タイムゾーン / TIMEZONE", tz || NA, tz ? "real" : "na", "", true);
+
+    /* UA string */
+    setSpec("ua","USER-AGENT", ua || NA, ua ? "real" : "na", "", true);
+
+    detectNetwork();
+    detectBattery();
+    detectStorage();
+    updateTopSpecs();
+  }
+
+  function detectNetwork(){
+    var c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    if (!c){
+      $("net-v").textContent = NA;
+      $("net-u").textContent = "Network Information API非対応";
+      setSpec("network","通信 / NETWORK", NA, "na",
+        "このブラウザは通信タイプ（4G/5G/Wi-Fi等）を公開していません。");
+      return;
+    }
+    function update(){
+      var type = (c.effectiveType || "").toUpperCase() || NA;
+      $("net-v").textContent = type;
+      var parts = [];
+      if (c.downlink) parts.push("下り約" + c.downlink + " Mbps");
+      if (c.rtt != null) parts.push("RTT " + c.rtt + " ms");
+      $("net-u").textContent = parts.join(" · ") || "通信タイプ";
+      setSpec("network","通信 / NETWORK",
+        type + (c.type ? "（" + c.type + "）" : ""), "real",
+        (parts.length ? parts.join(" / ") + "。" : "") +
+        (c.saveData ? "データセーバー有効。" : "") +
+        "effectiveTypeは実測速度からの推定区分です。");
+    }
+    update();
+    if (c.addEventListener) c.addEventListener("change", update);
+  }
+
+  function detectBattery(){
+    if (!navigator.getBattery){
+      $("batt-v").textContent = "--";
+      $("batt-state").textContent = "バッテリー残量：取得不可（Battery API非対応）";
+      $("batt-badge").textContent = "取得不可";
+      $("batt-badge").className = "badge na";
+      $("batt-bar").className = "fill batt na";
+      $("batt-bar").style.width = "100%";
+      $("batt-bar-v").textContent = NA;
+      $("w-batt").textContent = "--";
+      $("w-sub").textContent = "バッテリー残量：取得不可";
+      setSpec("battery","バッテリー / BATTERY", NA, "na",
+        "iPhoneのSafariなど、Battery APIに対応していないブラウザでは残量を取得できません。");
+      return;
+    }
+    navigator.getBattery().then(function(b){
+      function update(){
+        var pct = Math.round(b.level * 100);
+        $("batt-v").textContent = pct;
+        $("batt-badge").textContent = "実測";
+        $("batt-badge").className = "badge real";
+        var state = b.charging ? "充電中" : "放電中";
+        var extra = "";
+        if (b.charging && isFinite(b.chargingTime) && b.chargingTime > 0)
+          extra = " · 満充電まで約" + Math.round(b.chargingTime/60) + "分";
+        if (!b.charging && isFinite(b.dischargingTime) && b.dischargingTime > 0)
+          extra = " · 残り約" + Math.floor(b.dischargingTime/3600) + "時間" +
+                  Math.round(b.dischargingTime%3600/60) + "分";
+        $("batt-state").textContent = "バッテリー残量 · " + state + extra;
+        $("batt-bar").className = "fill batt" + (pct <= 20 && !b.charging ? " low" : "");
+        $("batt-bar").style.width = pct + "%";
+        $("batt-bar-v").textContent = pct + "%";
+        $("w-batt").textContent = pct;
+        $("w-sub").textContent = "バッテリー残量 · " + state;
+        setSpec("battery","バッテリー / BATTERY", pct + "%（" + state + "）", "real",
+          "Battery APIによる実測値。" + extra.replace(/^ · /,""));
+      }
+      update();
+      b.addEventListener("levelchange", update);
+      b.addEventListener("chargingchange", update);
+    }).catch(function(){
+      setSpec("battery","バッテリー / BATTERY", NA, "na", "Battery APIへのアクセスが拒否されました。");
+    });
+  }
+
+  function detectStorage(){
+    if (navigator.storage && navigator.storage.estimate){
+      navigator.storage.estimate().then(function(e){
+        S.quota = (e && e.quota) ? e.quota : null;
+        S.usage = (e && e.usage) ? e.usage : 0;
+        updateTopSpecs();
+      }).catch(function(){ S.quota = null; updateTopSpecs(); });
+    } else { S.quota = null; updateTopSpecs(); }
+  }
+
+  /* ---------- buttons ---------- */
+  var toastTimer = null;
+  function toast(msg){
+    var t = $("toast"); t.textContent = msg; t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 2200);
+  }
+  $("remeasure").addEventListener("click", function(){
+    detect();
+    toast("再計測しました");
+  });
+  $("copy").addEventListener("click", function(){
+    var lines = ["【スマホ情報ダッシュボード】"];
+    ORDER.forEach(function(key){
+      var s = specs[key]; if(!s) return;
+      lines.push(s.label.split(" / ")[0] + ": " + s.value +
+        (s.kind==="na" ? "" : s.kind==="sim" ? "（推定）" : "（実測）"));
+    });
+    lines.push("CPU使用率・CPU温度: ブラウザからは取得不可のため未計測（CPU名・メモリ・ストレージは上記の通り実測/推定を区別）");
+    var text = lines.join("\n");
+    function done(){ toast("スペックをコピーしました"); }
+    function fail(){ toast("コピーできませんでした"); }
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done).catch(fail);
+    } else {
+      var ta = document.createElement("textarea");
+      ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      try{ document.execCommand("copy") ? done() : fail(); }catch(e){ fail(); }
+      ta.remove();
+    }
+  });
+
+  window.addEventListener("resize", function(){
+    var sw = screen.width, sh = screen.height, dpr = window.devicePixelRatio || 1;
+    setSpec("screen","画面解像度 / DISPLAY", sw + " × " + sh + " px", "real",
+      "CSSピクセル換算。" + (screen.orientation && screen.orientation.type ? "向き: " + screen.orientation.type : ""));
+    setSpec("dpr","ピクセル比 / DPR", dpr.toFixed(2) + "x", "real",
+      "物理解像度は約 " + Math.round(sw*dpr) + " × " + Math.round(sh*dpr) + " px 相当。");
+  });
+
+  detect();
+})();
+</script>
+
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+</script>
+</body>
+</html>
